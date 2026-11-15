@@ -96,7 +96,15 @@ Each stored chunk includes its original PDF file name and page number. The selec
 
 ## How the agent works
 
-EduAskAI is one simple agent, not a multi-agent system. It can choose among normal conversation, PDF retrieval, PDF question generation, simple PDF explanation, and web search. Easy questions focus on facts, Medium questions on relationships, and Hard questions on reasoning and analysis.
+EduAskAI is one simple agent, not a multi-agent system. Its request triggers are:
+
+- **Generate questions / create a quiz:** uses the selected PDF and generates questions only from that document. A PDF must be selected.
+- **Explain / teach me / help me understand:** retrieves passages from the selected PDF as a reference. If those passages do not cover the requested topic, the assistant answers from general knowledge and makes that clear.
+- **According to / based on / from the PDF or document:** answers from the selected document and cites its pages. A PDF must be selected.
+- **Search the internet / search the web / search online:** searches the web and summarizes the results with links. Requests for current facts such as today's news or prices also use web search.
+- **Other messages:** use normal conversation without forcing the selected PDF into the answer.
+
+Easy questions focus on facts, Medium questions on relationships, and Hard questions on reasoning and analysis.
 
 ## Offline PDF reading vs. online AI
 

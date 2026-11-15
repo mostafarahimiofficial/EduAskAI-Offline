@@ -78,7 +78,11 @@ class EduAskAIApp(ctk.CTk):
         self.input.bind("<Control-Return>", lambda event: self.send_message())
         self.send_button = ctk.CTkButton(compose, text="Send", width=100, command=self.send_message)
         self.send_button.pack(side="right", fill="y")
-        ctk.CTkLabel(main, text="Tip: Ctrl+Enter sends a message. Ask for “5 easy questions” after uploading a PDF.", text_color="#9CA3AF").pack(anchor="w", pady=(6, 0))
+        ctk.CTkLabel(
+            main,
+            text='Try: "Generate 5 questions from the PDF", "Teach me about [topic]", or "Search the web for [topic]." Ctrl+Enter sends.',
+            text_color="#9CA3AF",
+        ).pack(anchor="w", pady=(6, 0))
 
     def add_message(self, sender, text, is_assistant=False):
         """Add a single message bubble to the bottom of the chat view."""

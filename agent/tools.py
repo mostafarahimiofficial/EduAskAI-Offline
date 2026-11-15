@@ -1,24 +1,60 @@
-"""Small decision helpers for the agent's available tools."""
+"""Small intent checks that route student messages to the right source."""
 
-CURRENT_INFORMATION_WORDS = (
-    "latest", "today", "current", "news", "price", "weather", "recent",
-    "find information", "search the internet", "online",
+import re
+
+
+WEB_SEARCH_PATTERNS = (
+    r"\bsearch\s+(?:the\s+)?(?:internet|web|online)\b",
+    r"\b(?:internet|web)\s+search\b",
+    r"\blook\s+up\s+(?:this|that|it|.+?)\s+online\b",
+    r"\bfind\s+(?:this|that|it|.+?)\s+online\b",
+    r"\b(?:latest|today|current|news|price|weather|recent)\b",
+)
+
+QUESTION_ACTIONS = (
+    "generate", "create", "make", "write", "prepare", "produce",
+    "give me", "provide", "come up with",
+)
+
+PDF_REFERENCE_PATTERNS = (
+    r"\b(?:pdf|document)\b",
+    r"\baccording to\s+(?:the\s+)?(?:uploaded\s+|provided\s+|attached\s+)?(?:pdf|document)\b",
+    r"\bbased on\s+(?:the\s+)?(?:uploaded\s+|provided\s+|attached\s+)?(?:pdf|document)\b",
+    r"\bfrom\s+(?:the\s+)?(?:uploaded\s+|provided\s+|attached\s+|selected\s+)?(?:pdf|document)\b",
+    r"\bin\s+(?:the\s+)?(?:uploaded\s+|provided\s+|attached\s+|selected\s+)?(?:pdf|document)\b",
 )
 
 
-def needs_web_search(message):
-    """Return whether a message likely requests current external information."""
+def _matches_any(message, patterns):
     message = message.lower()
-    return any(word in message for word in CURRENT_INFORMATION_WORDS)
+    return any(re.search(pattern, message) for pattern in patterns)
+
+
+def needs_web_search(message):
+    """Return whether the student explicitly requests online/current information."""
+    return _matches_any(message, WEB_SEARCH_PATTERNS)
 
 
 def asks_for_questions(message):
-    """Return whether a message asks to generate study questions."""
+    """Return whether the student asks to generate questions or a quiz."""
     message = message.lower()
-    return "question" in message and any(word in message for word in ("generate", "create", "give me"))
+    asks_for_question_set = bool(re.search(r"\bquestions?\b|\bquiz\b", message))
+    asks_for_action = any(action in message for action in QUESTION_ACTIONS)
+    references_pdf = _matches_any(message, PDF_REFERENCE_PATTERNS)
+    return asks_for_question_set and (asks_for_action or references_pdf)
 
 
 def asks_for_explanation(message):
-    """Return whether a message asks for a simple concept explanation."""
-    message = message.lower()
-    return "explain" in message or "simple explanation" in message
+    """Return whether the student asks to learn or understand a topic."""
+    return _matches_any(message, (
+        r"\bexplain\b",
+        r"\bteach\s+me\b",
+        r"\bhelp\s+me\s+understand\b",
+        r"\bwalk\s+me\s+through\b",
+        r"\bsimple\s+explanation\b",
+    ))
+
+
+def asks_for_pdf_reference(message):
+    """Return whether the student explicitly asks to use the uploaded document."""
+    return _matches_any(message, PDF_REFERENCE_PATTERNS)
