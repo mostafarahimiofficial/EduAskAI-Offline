@@ -27,14 +27,18 @@ class EduAskAIApp(ctk.CTk):
         self.startup_error = None
         try:
             self.agent = EduAskAgent(self.retriever)
-        except ValueError as error:
+        except (ValueError, RuntimeError) as error:
             self.startup_error = str(error)
         self._build_layout()
         self.refresh_documents()
         if self.startup_error:
             self.add_message("EduAskAI", f"Setup needed: {self.startup_error}", True)
         else:
-            self.add_message("EduAskAI", "Hello! Upload a PDF or ask me a question.", True)
+            self.add_message(
+                "EduAskAI",
+                "Hello, Welcome to EduAskAI\nTry: Generate 5 questions according to pdf / Explain [topic] / Search the web about [topic].\nPress Ctrl+Enter to send.",
+                True,
+            )
 
     def _build_layout(self):
         """Create the sidebar, scrollable chat area, and message controls."""
@@ -78,11 +82,6 @@ class EduAskAIApp(ctk.CTk):
         self.input.bind("<Control-Return>", lambda event: self.send_message())
         self.send_button = ctk.CTkButton(compose, text="Send", width=100, command=self.send_message)
         self.send_button.pack(side="right", fill="y")
-        ctk.CTkLabel(
-            main,
-            text='Try: "Generate 5 questions from the PDF", "Teach me about [topic]", or "Search the web for [topic]." Ctrl+Enter sends.',
-            text_color="#9CA3AF",
-        ).pack(anchor="w", pady=(6, 0))
 
     def add_message(self, sender, text, is_assistant=False):
         """Add a single message bubble to the bottom of the chat view."""
@@ -100,7 +99,7 @@ class EduAskAIApp(ctk.CTk):
             messagebox.showerror("EduAskAI", self.startup_error or "AI service is not configured.")
             return
         self.input.delete("1.0", "end")
-        self.add_message("You", message)
+        self.add_message("User", message)
         self.send_button.configure(state="disabled", text="Thinking...")
         selected = self.selected_pdf.get()
         document_name = None if selected == "No PDFs uploaded yet." else selected
@@ -115,7 +114,7 @@ class EduAskAIApp(ctk.CTk):
         """Run a potentially slow agent request in a worker thread."""
         try:
             response = self.agent.answer(
-                message, difficulty, document_name=document_name
+                message, difficulty=difficulty, document_name=document_name
             )
         except Exception as error:
             response = f"Sorry, I could not complete that request. {error}"
@@ -150,7 +149,7 @@ class EduAskAIApp(ctk.CTk):
             messagebox.showerror("PDF error", "Unable to index this PDF. Please try another readable document.")
 
     def refresh_documents(self):
-        """Refresh the selectable PDF list from ChromaDB's current sources."""
+        """Refresh the selectable PDF list from the local text index."""
         files = self.retriever.list_pdfs()
         if files:
             current = self.selected_pdf.get()

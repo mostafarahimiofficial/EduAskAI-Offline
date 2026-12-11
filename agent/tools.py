@@ -8,7 +8,6 @@ WEB_SEARCH_PATTERNS = (
     r"\b(?:internet|web)\s+search\b",
     r"\blook\s+up\s+(?:this|that|it|.+?)\s+online\b",
     r"\bfind\s+(?:this|that|it|.+?)\s+online\b",
-    r"\b(?:latest|today|current|news|price|weather|recent)\b",
 )
 
 QUESTION_ACTIONS = (
@@ -17,7 +16,8 @@ QUESTION_ACTIONS = (
 )
 
 PDF_REFERENCE_PATTERNS = (
-    r"\b(?:pdf|document)\b",
+    r"\b(?:the|this|my|selected|uploaded|attached|provided)\s+(?:pdf|document)\b",
+    r"\b(?:pdf|document)\s+(?:content|text|material|passages?)\b",
     r"\baccording to\s+(?:the\s+)?(?:uploaded\s+|provided\s+|attached\s+)?(?:pdf|document)\b",
     r"\bbased on\s+(?:the\s+)?(?:uploaded\s+|provided\s+|attached\s+)?(?:pdf|document)\b",
     r"\bfrom\s+(?:the\s+)?(?:uploaded\s+|provided\s+|attached\s+|selected\s+)?(?:pdf|document)\b",
@@ -31,7 +31,7 @@ def _matches_any(message, patterns):
 
 
 def needs_web_search(message):
-    """Return whether the student explicitly requests online/current information."""
+    """Return whether the student explicitly asks to search online."""
     return _matches_any(message, WEB_SEARCH_PATTERNS)
 
 
@@ -39,7 +39,10 @@ def asks_for_questions(message):
     """Return whether the student asks to generate questions or a quiz."""
     message = message.lower()
     asks_for_question_set = bool(re.search(r"\bquestions?\b|\bquiz\b", message))
-    asks_for_action = any(action in message for action in QUESTION_ACTIONS)
+    asks_for_action = any(
+        re.search(rf"\b{re.escape(action)}\b", message)
+        for action in QUESTION_ACTIONS
+    )
     references_pdf = _matches_any(message, PDF_REFERENCE_PATTERNS)
     return asks_for_question_set and (asks_for_action or references_pdf)
 

@@ -1,101 +1,134 @@
-"""ChromaDB storage and retrieval for uploaded PDF chunks."""
+"""Local PDF text storage and simple word-matching search."""
 
+import json
 import os
+import re
 import shutil
-
-import chromadb
 
 from pdf.loader import extract_pages_from_pdf
 from pdf.splitter import split_text
-from utils.config import CHROMA_FOLDER, PDF_FOLDER, ensure_data_folders
+from utils.config import PDF_FOLDER, PDF_INDEX_PATH, ensure_data_folders
+
+
+STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "can", "do", "for",
+    "from", "how", "i", "in", "is", "it", "me", "of", "on", "or",
+    "the", "this", "to", "what", "when", "where", "which", "who",
+    "why", "with", "you",
+}
 
 
 class PDFRetriever:
-    """Index PDFs locally and retrieve their most relevant passages."""
+    """Save PDF passages locally and find relevant ones using shared words."""
 
     def __init__(self):
-        """Open the persistent Chroma collection used by the application."""
+        """Load the local text index or rebuild it from saved PDFs."""
         ensure_data_folders()
-        self.client = chromadb.PersistentClient(path=CHROMA_FOLDER)
-        self.collection = self.client.get_or_create_collection("eduaskai_pdfs")
+        if os.path.isfile(PDF_INDEX_PATH):
+            try:
+                with open(PDF_INDEX_PATH, "r", encoding="utf-8") as index_file:
+                    chunks = json.load(index_file)
+                if not isinstance(chunks, list) or any(
+                    not isinstance(item, dict)
+                    or not isinstance(item.get("text"), str)
+                    or not isinstance(item.get("source"), str)
+                    or not isinstance(item.get("page"), int)
+                    for item in chunks
+                ):
+                    raise ValueError("PDF index has an unexpected format")
+                self.chunks = chunks
+            except (OSError, json.JSONDecodeError, ValueError):
+                self.chunks = []
+                self._index_saved_pdfs()
+                self._save_index()
+        else:
+            self.chunks = []
+            self._index_saved_pdfs()
+            self._save_index()
 
     def add_pdf(self, file_path):
-        """Extract, chunk, and store a PDF with source and page metadata.
-
-        Args:
-            file_path: Local PDF path.
-
-        Returns:
-            The uploaded file's name.
-        """
+        """Extract a PDF, save a local copy, and store its text chunks."""
         filename = os.path.basename(file_path)
         stored_path = os.path.join(PDF_FOLDER, filename)
+        new_chunks = []
 
-        documents, metadatas, ids = [], [], []
         for page_data in extract_pages_from_pdf(file_path):
-            for index, chunk in enumerate(split_text(page_data["text"])):
-                documents.append(chunk)
-                metadatas.append({"source": filename, "page": page_data["page"]})
-                ids.append(f"{filename}-{page_data['page']}-{index}")
-        if not documents:
+            for chunk in split_text(page_data["text"]):
+                new_chunks.append({
+                    "text": chunk,
+                    "source": filename,
+                    "page": page_data["page"],
+                })
+
+        if not new_chunks:
             raise ValueError("No usable text was found in this PDF.")
         if os.path.abspath(file_path) != os.path.abspath(stored_path):
             shutil.copy2(file_path, stored_path)
-        self.remove_pdf(filename)
-        self.collection.add(documents=documents, metadatas=metadatas, ids=ids)
+
+        self.chunks = [item for item in self.chunks if item["source"] != filename]
+        self.chunks.extend(new_chunks)
+        self._save_index()
         return filename
 
     def retrieve(self, question, count=4, source=None):
-        """Find relevant chunks for a student question.
-
-        Args:
-            question: Student's question.
-            count: Maximum number of chunks to return.
-
-        Returns:
-            A list of dictionaries with text and metadata.
-        """
-        if source:
-            available = len(
-                self.collection.get(where={"source": source}, include=[])["ids"]
-            )
-        else:
-            available = self.collection.count()
-        if not available:
+        """Return chunks that share the most useful words with the question."""
+        question_words = self._keywords(question)
+        if not question_words:
             return []
-        filters = {"where": {"source": source}} if source else {}
-        result = self.collection.query(
-            query_texts=[question], n_results=min(count, available), **filters
-        )
-        return [
-            {"text": text, "source": metadata["source"], "page": metadata["page"]}
-            for text, metadata in zip(result["documents"][0], result["metadatas"][0])
-        ]
+
+        matches = []
+        for item in self.chunks:
+            if source and item["source"] != source:
+                continue
+            overlap = question_words & self._keywords(item["text"])
+            if overlap:
+                matches.append((len(overlap), item))
+
+        matches.sort(key=lambda match: (-match[0], match[1]["page"]))
+        return [item for _, item in matches[:count]]
 
     def get_pdf_chunks(self, filename):
-        """Return every indexed chunk for one PDF in page order.
-
-        Study-question generation needs broad document coverage; semantic top-k
-        retrieval can otherwise select incidental passages and miss key topics.
-        """
-        data = self.collection.get(where={"source": filename}, include=["documents", "metadatas"])
-        items = [
-            {"text": text, "source": metadata["source"], "page": metadata["page"]}
-            for text, metadata in zip(data.get("documents", []), data.get("metadatas", []))
-        ]
+        """Return every indexed chunk for one PDF in page order."""
+        items = [item for item in self.chunks if item["source"] == filename]
         return sorted(items, key=lambda item: item["page"])
 
     def list_pdfs(self):
-        """Return unique PDF source names currently stored in the collection."""
-        data = self.collection.get(include=["metadatas"])
-        return sorted({item["source"] for item in data.get("metadatas", [])})
+        """Return unique PDF names currently stored in the local index."""
+        return sorted({item["source"] for item in self.chunks})
 
     def remove_pdf(self, filename, delete_file=False):
-        """Remove a PDF's indexed chunks and, optionally, its managed local copy."""
-        data = self.collection.get(where={"source": filename})
-        if data.get("ids"):
-            self.collection.delete(ids=data["ids"])
+        """Remove a PDF's text index and optionally its local PDF copy."""
+        self.chunks = [item for item in self.chunks if item["source"] != filename]
+        self._save_index()
         if delete_file:
             stored_path = os.path.join(PDF_FOLDER, os.path.basename(filename))
             if os.path.isfile(stored_path):
                 os.remove(stored_path)
+
+    def _index_saved_pdfs(self):
+        """Rebuild the text index from PDFs saved by the older app version."""
+        for filename in os.listdir(PDF_FOLDER):
+            if not filename.lower().endswith(".pdf"):
+                continue
+            file_path = os.path.join(PDF_FOLDER, filename)
+            try:
+                for page_data in extract_pages_from_pdf(file_path):
+                    for chunk in split_text(page_data["text"]):
+                        self.chunks.append({
+                            "text": chunk,
+                            "source": filename,
+                            "page": page_data["page"],
+                        })
+            except ValueError:
+                continue
+
+    def _save_index(self):
+        """Write the small text index to a local JSON file."""
+        with open(PDF_INDEX_PATH, "w", encoding="utf-8") as index_file:
+            json.dump(self.chunks, index_file, ensure_ascii=False, indent=2)
+
+    @staticmethod
+    def _keywords(text):
+        """Return useful lowercase words for simple passage matching."""
+        words = set(re.findall(r"\w+", text.lower()))
+        return {word for word in words if len(word) > 1 and word not in STOP_WORDS}

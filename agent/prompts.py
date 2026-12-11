@@ -42,12 +42,22 @@ def question_prompt(context, difficulty, number):
         A complete user prompt for the LLM.
     """
     rules = {
-        "Easy": "definitions, basic facts, and direct understanding",
-        "Medium": "comparisons, relationships, and basic application",
-        "Hard": "deeper reasoning, analysis, and relationships between concepts",
+        "Easy": "definitions, basic facts, and direct understanding. Ask for one clear fact or idea that can be recalled directly, without requiring comparison or multi-step reasoning",
+        "Medium": "comparisons, relationships, and basic application. Ask the student to explain a relationship, compare ideas, or apply a concept in a familiar situation",
+        "Hard": "deeper reasoning and analysis across multiple concepts. Require the student to connect evidence or ideas, make an inference, and explain or justify a conclusion",
     }
-    return f"""Create up to {number} useful {difficulty} study questions from this PDF material as clean Markdown.
-{difficulty} questions should test {rules[difficulty]}.
+    answer_lengths = {
+        "Easy": "Write each answer in 1 to 3 complete sentences (never more than 3).",
+        "Medium": "Write each answer in 2 to 4 complete sentences (never more than 4).",
+        "Hard": "Write each answer in 6 to 8 complete sentences (at least 6, so the answer is over 5 sentences).",
+    }
+    difficulty = str(difficulty).strip().title()
+    difficulty = difficulty if difficulty in rules else "Medium"
+    number = max(1, min(int(number), 20))
+    return f"""Create up to {number} useful study questions from this PDF material as clean Markdown.
+The user's selected difficulty is {difficulty}. This selection is mandatory for every question. Do not default to Medium or use another difficulty.
+Write {difficulty} questions that test {rules[difficulty]}. Make the actual question complexity match this level, not just its label.
+{answer_lengths[difficulty]} Apply this sentence limit separately to every answer. Put the page citation in the final answer sentence rather than adding a separate citation sentence.
 First identify the document's important ideas, explanations, processes, evidence, and conclusions. Build questions from those ideas and their relationships.
 Do not make questions about page numbers, page labels, the document title, course or semester labels, table-of-contents entries, isolated headings, or other administrative details.
 Do not treat a heading as a fact. A heading is useful only when the supplied text explains the subject.

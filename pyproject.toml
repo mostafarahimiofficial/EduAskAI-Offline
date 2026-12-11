@@ -6,12 +6,11 @@ readme = "README.md"
 authors = [
     { name = "mostafarahimiofficial", email = "mostafarahimiofficial@gmail.com" }
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.13"
 dependencies = [
-    "chromadb>=0.5.0",
     "customtkinter>=5.2.2",
     "ddgs>=9.0.0",
-    "openai>=1.0.0",
+    "llama-cpp-python==0.3.35",
     "pypdf>=4.0.0",
     "python-dotenv>=1.0.0",
 ]
@@ -19,3 +18,11 @@ dependencies = [
 [build-system]
 requires = ["uv_build>=0.12.16,<0.13.0"]
 build-backend = "uv_build"
+
+[[tool.uv.index]]
+name = "llama-cpp-python-cpu"
+url = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+llama-cpp-python = { index = "llama-cpp-python-cpu" }

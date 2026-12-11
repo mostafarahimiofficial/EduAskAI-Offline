@@ -1,115 +1,53 @@
 # EduAskAI
 
-EduAskAI is a small desktop AI assistant for Bachelor of Computer Science students. It supports ordinary AI chat, local PDF reading, PDF-based questions and explanations, study-question generation, and web search for current information.
+EduAskAI is a small desktop study assistant. It can read text from PDFs on your computer, answer questions with a local language model, and create study questions from a selected PDF. It can also search the web when you explicitly ask it to.
 
 ## Features
 
-- AI chat using Groq's OpenAI-compatible API
-- PDF text extraction and local ChromaDB indexing
-- Questions answered from uploaded PDF material
-- Easy, Medium, and Hard study-question generation with visible labels
-- Simple educational explanations based on PDFs
-- DuckDuckGo web search for current or external topics
-- New Chat and one-click Copy response controls
-- Modern dark CustomTkinter interface
+- **Local PDF reading:** PDF text and page numbers are stored in `database/pdf_chunks.json` and searched on your computer. This does not use an embedding service or require internet.
+- **Local AI:** `llama-cpp-python` runs the downloaded GGUF model in this Python process. Chat, PDF answers, explanations, and study questions use the local model.
+- **Fast answers by default:** Qwen3 runs in `/no_think` mode unless a prompt includes the standalone term `yes_think`, which enables `/think` for that request.
+- **Optional web search:** Start a request with `Search the web for ...` to search online and ask the local model to summarize the results. This feature needs internet.
+- **Simple desktop app:** Python, Tkinter, and CustomTkinter provide the interface.
 
-## Architecture
+After dependencies and the model have been downloaded, PDF reading and local AI features work without internet. Scanned PDFs need OCR and are not supported by the current text extractor.
 
-```text
-Tkinter UI
-    |
-EduAskAgent
- |       |       |
-PDF RAG  Groq    DDGS web search
-  |
-ChromaDB (local)
-```
+## Setup
 
-The agent uses simple keyword-based routing: current-information requests use web search; questions about PDFs use retrieved PDF passages; all other requests use normal chat.
+Use `uv` to create and manage the virtual environment. The project uses Python 3.12 and a tested `llama-cpp-python` CPU wheel for Windows. See [guide.md](guide.md) for the model download steps and troubleshooting.
 
-## Technologies
-
-| Technology | Why it is used |
-| --- | --- |
-| Python + CustomTkinter | Clear, desktop-friendly interface |
-| Groq + OpenAI SDK | Fast OpenAI-compatible LLM requests |
-| pypdf | Local text extraction from PDF pages |
-| ChromaDB | Local vector database for PDF retrieval |
-| DuckDuckGo Search (DDGS) | Simple web-search capability |
-| python-dotenv | Keeps the API key outside source code |
-
-## Installation
-
-1. Install [`uv`](https://docs.astral.sh/uv/getting-started/installation/) if it is not already installed. On Windows, you can use:
+From PowerShell in this folder, run:
 
 ```powershell
-winget install --id astral-sh.uv -e
-```
-
-2. Open a terminal in this `EduAskAI` folder and sync the project:
-
-```powershell
-$env:UV_PROJECT_ENVIRONMENT = "uv-env"
 uv sync
-```
-
-This creates the uv-managed environment in `uv-env` and installs the dependencies pinned in `uv.lock`. Set `UV_PROJECT_ENVIRONMENT` in each new terminal before running uv commands for this project. Run `uv sync` again after dependencies change.
-
-3. Copy `.env.example` to `.env`, then add your Groq key:
-
-```env
-GROQ_API_KEY=your_groq_api_key_here
-```
-
-4. Start the application:
-
-```powershell
-$env:UV_PROJECT_ENVIRONMENT = "uv-env"
 uv run python main.py
 ```
 
-## Project Structure
+`uv sync` creates the project's `.venv` and installs its dependencies. The first AI response loads the local model and may take a little time. Download the model before asking the AI to answer.
+
+## How to use it
+
+- Add a PDF, select it, and ask: `Generate 5 questions from the PDF`.
+- Ask: `According to the PDF, what is ...?` for an answer based on matching passages.
+- Ask: `Explain ...` for a student-friendly explanation. If a PDF is selected, matching passages can be used as a reference.
+- Ask a general question to chat with the local model, whether or not a PDF is selected.
+- Type `Search the web for ...` to request an online search. If a search provider is unavailable, EduAskAI tries other providers. Other questions stay on the local model unless they use a recognized explicit web-search phrase.
+- Add `yes_think` to a prompt when you want Qwen3 to use its reasoning mode for that answer. Thinking mode can take longer.
+
+The local PDF search matches shared words, so it may miss relevant passages when a question uses different terms from the PDF. The model can make mistakes; check important answers against the cited PDF pages.
+
+## Project structure
 
 ```text
 main.py             Application entry point
-pyproject.toml      Project metadata and dependencies managed by uv
-uv.lock             Locked dependency versions
-app/                Dark UI and reusable message widgets
-agent/              Simple request routing and prompts
-llm/                Groq OpenAI-compatible client
-pdf/                PDF extraction, chunking, and Chroma retrieval
-search/             DDGS web search
-utils/              Configuration and text utilities
-tests/              Small deterministic tests
-data/pdfs/          Reserved local PDF data folder
-database/chroma/    Local ChromaDB storage (created automatically)
+app/                Desktop interface and chat widgets
+agent/              Request routing and prompts
+llm/client.py       Local model loading and responses
+pdf/                PDF text extraction, splitting, and local search
+search/             Optional internet search
+utils/              Paths and small helpers
+models/             Downloaded GGUF model (not committed to Git)
+data/pdfs/          PDFs copied into the app
+database/            Local PDF text index
+guide.md             Beginner guide for setup and model download
 ```
-
-## How PDF RAG works
-
-```text
-PDF → text extraction → clean text → chunks → embeddings → ChromaDB
-Student question → vector retrieval → relevant passages → LLM answer
-```
-
-Each stored chunk includes its original PDF file name and page number. The selected document is used for PDF questions and study-question generation. Study questions use up to 12 evenly spaced chunks from the selected document, so long PDFs can be covered in a single LLM request rather than requiring several sequential summarization requests. The prompt asks the AI to skip page labels and unexplained headings, avoid unsupported claims and repetitive questions, and cite the relevant pages. The AI is instructed to prefer retrieved content and admit when the PDF does not contain an answer.
-
-## How the agent works
-
-EduAskAI is one simple agent, not a multi-agent system. Its request triggers are:
-
-- **Generate questions / create a quiz:** uses the selected PDF and generates questions only from that document. A PDF must be selected.
-- **Explain / teach me / help me understand:** retrieves passages from the selected PDF as a reference. If those passages do not cover the requested topic, the assistant answers from general knowledge and makes that clear.
-- **According to / based on / from the PDF or document:** answers from the selected document and cites its pages. A PDF must be selected.
-- **Search the internet / search the web / search online:** searches the web and summarizes the results with links. Requests for current facts such as today's news or prices also use web search.
-- **Other messages:** use normal conversation without forcing the selected PDF into the answer.
-
-Easy questions focus on facts, Medium questions on relationships, and Hard questions on reasoning and analysis.
-
-## Offline PDF reading vs. online AI
-
-PDF extraction and ChromaDB storage happen locally on your computer. The current Groq LLM configuration needs Internet access. Web search also needs Internet access. Therefore this version is an online AI application with local PDF processing and storage; it is not a completely offline application.
-
-## Academic notes
-
-The code is organized by responsibility and uses straightforward functions and classes. It is intended to demonstrate Python, prompt engineering, an AI agent, PDF processing, embeddings, a vector database, web search, and a desktop GUI in a form suitable for a BCS monograph defense.

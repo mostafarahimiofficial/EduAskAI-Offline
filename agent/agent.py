@@ -2,6 +2,7 @@
 
 import re
 
+# Importing prompts
 from agent.prompts import (
     EXPLANATION_SYSTEM_PROMPT,
     GENERAL_SYSTEM_PROMPT,
@@ -9,43 +10,48 @@ from agent.prompts import (
     WEB_SYSTEM_PROMPT,
     question_prompt,
 )
+# Importing tools
 from agent.tools import (
     asks_for_explanation,
     asks_for_pdf_reference,
     asks_for_questions,
     needs_web_search,
 )
+# Importing agent
 from llm.client import LLMClient
 from search.web_search import search_web
 
 
 class EduAskAgent:
-    """Choose a simple appropriate tool and ask the configured LLM for an answer."""
+    """
+        Choose a simple appropriate tool and ask the configured large language model (LLM) for an answer.
+    """
 
     def __init__(self, retriever):
-        """Create the agent.
-
-        Args:
-            retriever: PDFRetriever used to find uploaded-document content.
+        """
+            Create the agent.
+            Args:
+                retriever: PDFRetriever used to find uploaded-document content.
         """
         self.retriever = retriever
         self.llm = LLMClient()
         self.history = []
 
     def new_chat(self):
-        """Clear only in-memory conversation history; PDFs remain indexed."""
+        """
+            Only chat converstaion history will be delete; PDFs remain indexed.
+        """
         self.history = []
 
     def answer(self, message, difficulty="Medium", question_count=5, document_name=None):
-        """Route a student message and return an educational response.
-
-        Args:
-            message: Student's text.
-            difficulty: Selected study-question difficulty.
-            question_count: Default number of generated questions.
-
-        Returns:
-            Assistant response text.
+        """
+            Route a student message and return an educational response.
+            Args:
+                message: Student's text.
+                difficulty: Selected the difficulty level
+                question_count: Default number of generated questions.
+            Returns:
+                Assistant response text.
         """
         if needs_web_search(message):
             return self._web_answer(message)
@@ -53,8 +59,13 @@ class EduAskAgent:
             if not document_name:
                 return "Please upload and select a PDF first so I can generate questions from it."
             chunks = self.retriever.get_pdf_chunks(document_name)
-            count_match = re.search(r"\b(\d+)\b", message)
-            count = int(count_match.group(1)) if count_match else question_count
+            count_match = re.search(r"\b(\d+)\s+(?:study\s+)?questions?\b", message)
+            if count_match:
+                digits = count_match.group(1)
+                count = int(digits) if len(digits) <= 2 else 20
+            else:
+                count = question_count
+            count = max(1, min(count, 20))
             if not chunks:
                 return "I could not find readable content in the selected PDF to generate questions from."
             context = self._study_context(chunks)
@@ -82,7 +93,9 @@ class EduAskAgent:
         elif asks_for_pdf_reference(message):
             chunks = self.retriever.retrieve(message, source=document_name) if document_name else []
             if not chunks:
-                return "Please upload and select a PDF so I can answer from that document."
+                if not document_name:
+                    return "Please upload and select a PDF so I can answer from that document."
+                return "I could not find a matching passage in the selected PDF. Try using words from the document."
             response = self.llm.ask([
                 {"role": "system", "content": PDF_SYSTEM_PROMPT},
                 {"role": "user", "content": f"PDF passages:\n{self._format_context(chunks)}\n\nStudent question: {message}"},
@@ -97,24 +110,13 @@ class EduAskAgent:
         return response
 
     def _web_answer(self, message):
-        """Search the web, then ask the LLM to summarize the results with links."""
+        """Search online, then ask the local model to summarize the results."""
         try:
             results = search_web(message)
-        except RuntimeError:
-            results = ""
+        except RuntimeError as error:
+            return f"I could not search the web. Check your Internet connection and try again. {error}"
         if not results:
-            return self.llm.ask([
-                {"role": "system", "content": GENERAL_SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": (
-                        f"Answer the user's question: {message}\n\n"
-                        "Web search returned no usable results. Give the best answer you can from your "
-                        "general knowledge, clearly say that you could not verify it with web sources, "
-                        "and do not invent citations or URLs."
-                    ),
-                },
-            ])
+            return "I could not find usable web results for that search. Try changing the search words."
         return self.llm.ask([
             {"role": "system", "content": WEB_SYSTEM_PROMPT},
             {"role": "user", "content": f"Question: {message}\n\nWeb results:\n{results}"},
