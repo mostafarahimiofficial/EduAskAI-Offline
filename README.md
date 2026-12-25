@@ -14,7 +14,7 @@ After dependencies and the model have been downloaded, PDF reading and local AI 
 
 ## Setup
 
-Use `uv` to create and manage the virtual environment. The project uses Python 3.12 and a tested `llama-cpp-python` CPU wheel for Windows. See [guide.md](guide.md) for the model download steps and troubleshooting.
+Use `uv` to create and manage the virtual environment. The project uses Python 3.12 and a tested `llama-cpp-python` CPU wheel for Windows. See [guide.md](guide.md) for the model download steps and troubleshooting. (Create this file)
 
 From PowerShell in this folder, run:
 

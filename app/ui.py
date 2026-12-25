@@ -11,10 +11,30 @@ from pdf.retriever import PDFRetriever
 
 
 class EduAskAIApp(ctk.CTk):
-    """Main window that connects the student interface to the simple agent."""
+    """
+        This defines your main application class and inherits from ctk.CTk menas that you class receives that functionality of CustomTkinter's main window.
+        Main window that connects the student interface to the simple agent.
+    """
 
     def __init__(self):
-        """Build the interface and initialise local PDF storage."""
+        """
+            Building the interface and intialize the local PDF storage.
+            super().__init__(): Creates the actual window, before we start to configure it.
+            self.configure():	Sets the window background color using a hexadecimal color code.
+            self.retriever = PDFRetiever(): Initilaze the PDF retriever. This object is responsible for managing PDF documents, including adding, retrieving, listing, and removing documents.
+            
+            We need bellow attributes available even if agent initialization fails:
+                self.agent = None: Initially, no AI agent has been assigned.
+                self.startup_error = None: Initially, there is no startup error.
+                
+            Then initialize the agent safely:
+                self.agent = EduAskAgent(self.retriever)
+                self.startup_error = str(error)
+            
+            self._build_layout(): Build the interface. This method creates the sidebar, document selector, chat area, message input, and Send button.
+            self.refresh_document(): Refresh available documents. Retrieves the available PDF documents from the local index and updates the document selector.
+            
+        """
         super().__init__()
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
@@ -31,6 +51,8 @@ class EduAskAIApp(ctk.CTk):
             self.startup_error = str(error)
         self._build_layout()
         self.refresh_documents()
+        # Display the initial message
+        # The third argument, `True`, identifies the message as an assistant message, so the Copy button is displayed.
         if self.startup_error:
             self.add_message("EduAskAI", f"Setup needed: {self.startup_error}", True)
         else:
@@ -47,7 +69,7 @@ class EduAskAIApp(ctk.CTk):
         sidebar.pack_propagate(False)
         ctk.CTkLabel(sidebar, text="EduAskAI", font=ctk.CTkFont(size=26, weight="bold")).pack(padx=20, pady=(24, 6))
         ctk.CTkLabel(sidebar, text="Your educational AI assistant", text_color="#9CA3AF").pack(padx=14, pady=(0, 25))
-        ctk.CTkButton(sidebar, text="+ New Chat", command=self.new_chat).pack(fill="x", padx=18, pady=6)
+        ctk.CTkButton(sidebar, text="New Chat", command=self.new_chat).pack(fill="x", padx=18, pady=6)
         ctk.CTkButton(sidebar, text="Add PDF", command=self.add_pdf).pack(fill="x", padx=18, pady=6)
         ctk.CTkLabel(sidebar, text="Difficulty", font=ctk.CTkFont(weight="bold"), anchor="w").pack(fill="x", padx=18, pady=(24, 5))
         self.difficulty = ctk.StringVar(value="Medium")
@@ -111,7 +133,10 @@ class EduAskAIApp(ctk.CTk):
         ).start()
 
     def _answer_in_background(self, message, difficulty, document_name):
-        """Run a potentially slow agent request in a worker thread."""
+        """
+            Run a potentially slow agent request in a worker thread.
+            This function executes the actual AI request in the background.
+        """
         try:
             response = self.agent.answer(
                 message, difficulty=difficulty, document_name=document_name
